@@ -85,3 +85,11 @@ test("every spare cap survives clean() unchanged", () => {
     assert.deepEqual(plain(C.clean({ 40: cap }, INDEXES)[40]), cap, s.name);
   }
 });
+
+test("the Ship it! spare cap is white with red print and fits the legend limit", () => {
+  assert.deepEqual(plain(C.paint("shipit")), { base: "#ecebe8", ink: "#e0452b" });
+  const s = C.SPARE_CAPS.find((x) => x.name === "Ship it!");
+  assert.ok(s, "listed");
+  assert.equal(s.legend, "SHIP IT!");
+  assert.equal(s.color, "shipit");
+});

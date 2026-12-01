@@ -6,7 +6,8 @@ const W909Keycaps = (() => {
   const MAX_LEGEND = 8;
   const INK_DARK = "#2b2b2b", INK_LIGHT = "#f3f3f3";
   // The pad's real keycap colors (base) and their legend ink, shared with the 3D board. The first three are the
-  // caps it ships with; the rest are the spare caps in the box ("syntax" is the black cap with the yellow logo print).
+  // caps it ships with; the rest are the spare caps in the box ("syntax" is the black cap with the yellow logo print,
+  // "shipit" the white cap with red print).
   const PRESETS = {
     orange: { base: "#e07c12", ink: "#4f3c2c" },
     dark: { base: "#252629", ink: "#f3f3f3" },
@@ -16,8 +17,9 @@ const W909Keycaps = (() => {
     red: { base: "#d7362b", ink: "#ffffff" },
     green: { base: "#7cc35b", ink: INK_DARK },
     syntax: { base: "#1e1c1b", ink: "#fabf46" },
+    shipit: { base: "#ecebe8", ink: "#e0452b" },
   };
-  // Colors offered as swatches in the editor ("syntax" only comes with its own spare cap).
+  // Colors offered as swatches in the editor ("syntax" and "shipit" only come with their own spare caps).
   const SWATCHES = ["orange", "dark", "light", "black", "yellow", "red", "green"];
   // The spare keycaps that come in the box, as one-click picks.
   const SPARE_CAPS = [
@@ -27,6 +29,7 @@ const W909Keycaps = (() => {
     { name: "H", legend: "H", color: "yellow" },
     { name: "N", legend: "N", color: "black" },
     { name: "M", legend: "M", color: "yellow" },
+    { name: "Ship it!", legend: "SHIP IT!", color: "shipit" },
   ];
   const HEX = /^#[0-9a-f]{6}$/i;
 

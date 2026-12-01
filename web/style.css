@@ -100,6 +100,8 @@ pre#log { max-height: 260px; overflow: auto; font-size: 11px; color: var(--muted
   font-weight: 700; font-size: 13px; line-height: 1.05; }
 .spare.long { font-size: 9px; letter-spacing: -.02em; }
 .spare.sym, .cap small.sym { font-size: 24px; line-height: 1; }
+.cap small { white-space: nowrap; }
+.cap small.long { font-size: 12px; top: 6px; }
 .spare.on { border-color: var(--yellow); box-shadow: 0 0 0 2px var(--yellow); }
 .swatch.any { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; }
 .swatch.any input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }

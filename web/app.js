@@ -238,6 +238,7 @@
     el.dataset.cap = color; // read by the 3D board
     el.querySelector("small").textContent = legend;
     el.querySelector("small").classList.toggle("sym", isSymbol(legend));
+    el.querySelector("small").classList.toggle("long", [...legend].length > 6 && Number(el.style.getPropertyValue("--w") || 1) < 2);
     el.dataset.name = legend ? `Key “${legend === "•" ? "." : legend}”` : i === 26 ? "Space bar" : "Blank key";
   }
 
