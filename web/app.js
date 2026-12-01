@@ -230,14 +230,46 @@
   function paintCap(el) {
     const i = Number(el.dataset.key);
     const { legend, color } = W909Keycaps.resolve(FACTORY_CAPS[i], caps[i]);
-    const preset = Object.hasOwn(W909Keycaps.PRESETS, color);
-    el.classList.remove("orange", "dark", "light", "custom");
-    el.classList.add(preset ? color : "custom");
+    const classed = CLASSED_COLORS.includes(color); // the shipped colors have styled gradients in style.css
+    el.classList.remove(...CLASSED_COLORS, "custom");
+    el.classList.add(classed ? color : "custom");
     const { base, ink } = W909Keycaps.paint(color);
-    for (const [k, v] of [["--cap", base], ["--cap-ink", ink]]) preset ? el.style.removeProperty(k) : el.style.setProperty(k, v);
+    for (const [k, v] of [["--cap", base], ["--cap-ink", ink]]) classed ? el.style.removeProperty(k) : el.style.setProperty(k, v);
     el.dataset.cap = color; // read by the 3D board
     el.querySelector("small").textContent = legend;
+    el.querySelector("small").classList.toggle("sym", isSymbol(legend));
     el.dataset.name = legend ? `Key “${legend === "•" ? "." : legend}”` : i === 26 ? "Space bar" : "Blank key";
+  }
+
+  const CLASSED_COLORS = ["orange", "dark", "light"];
+  const isSymbol = (s) => /^\p{So}$/u.test(s); // one pictograph, e.g. the ⎋ escape cap
+  const titleCase = (s) => s[0].toUpperCase() + s.slice(1);
+  const paintVars = (el, color) => {
+    const { base, ink } = W909Keycaps.paint(color);
+    el.style.setProperty("--cap", base);
+    el.style.setProperty("--cap-ink", ink);
+  };
+
+  // Swatches and the spare-cap picks are built from W909Keycaps so the list lives in one place.
+  function buildCapPickers() {
+    const any = $("#ed-cap-colors .any");
+    for (const c of W909Keycaps.SWATCHES) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "swatch"; b.dataset.color = c;
+      b.title = titleCase(c); b.setAttribute("aria-label", b.title);
+      paintVars(b, c);
+      any.before(b);
+    }
+    W909Keycaps.SPARE_CAPS.forEach((s, n) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "spare"; b.dataset.spare = String(n);
+      b.classList.toggle("long", [...s.legend].length > 2);
+      b.classList.toggle("sym", isSymbol(s.legend));
+      b.title = `${s.name} keycap`;
+      b.textContent = s.legend;
+      paintVars(b, s.color);
+      $("#ed-cap-spares").append(b);
+    });
   }
 
   let capTimer = 0;
@@ -260,9 +292,13 @@
   }
 
   function syncCapControls(i) {
-    const { color } = W909Keycaps.resolve(FACTORY_CAPS[i], caps[i]);
-    const preset = Object.hasOwn(W909Keycaps.PRESETS, color);
-    $$("#ed-cap-colors .swatch").forEach((s) => s.classList.toggle("on", s.dataset.color ? s.dataset.color === color : !preset));
+    const { legend, color } = W909Keycaps.resolve(FACTORY_CAPS[i], caps[i]);
+    const swatch = W909Keycaps.SWATCHES.includes(color);
+    $$("#ed-cap-colors .swatch").forEach((s) => s.classList.toggle("on", s.dataset.color ? s.dataset.color === color : !swatch));
+    $$("#ed-cap-spares .spare").forEach((b) => {
+      const s = W909Keycaps.SPARE_CAPS[Number(b.dataset.spare)];
+      b.classList.toggle("on", s.legend === legend && s.color === color);
+    });
     $("#ed-cap-custom").value = W909Keycaps.paint(color).base;
     $("#ed-cap-reset").hidden = !caps[i];
   }
@@ -763,6 +799,7 @@
     }
     initHelp();
     buildBoard();
+    buildCapPickers();
     init3D();
     showOffline();
     fillSelects();
@@ -802,6 +839,13 @@
     $("#ed-cap-colors").addEventListener("click", (e) => {
       const c = e.target.closest("button.swatch")?.dataset.color;
       if (c && selected) setCap(selected.index, { color: c });
+    });
+    $("#ed-cap-spares").addEventListener("click", (e) => {
+      const b = e.target.closest("button.spare");
+      if (!b || !selected) return;
+      const { legend, color } = W909Keycaps.SPARE_CAPS[Number(b.dataset.spare)];
+      setCap(selected.index, { legend, color });
+      $("#ed-cap-legend").value = legend;
     });
     $("#ed-cap-custom").addEventListener("input", (e) => selected && setCap(selected.index, { color: e.target.value }));
     $("#ed-cap-reset").addEventListener("click", () => {

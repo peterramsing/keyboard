@@ -5,12 +5,29 @@ const W909Keycaps = (() => {
   const STORAGE_KEY = "w909-keycaps";
   const MAX_LEGEND = 8;
   const INK_DARK = "#2b2b2b", INK_LIGHT = "#f3f3f3";
-  // The pad's real keycap colors (base) and their legend ink, shared with the 3D board.
+  // The pad's real keycap colors (base) and their legend ink, shared with the 3D board. The first three are the
+  // caps it ships with; the rest are the spare caps in the box ("syntax" is the black cap with the yellow logo print).
   const PRESETS = {
     orange: { base: "#e07c12", ink: "#4f3c2c" },
     dark: { base: "#252629", ink: "#f3f3f3" },
     light: { base: "#8c8d90", ink: "#ffffff" },
+    black: { base: "#1e1c1b", ink: "#ffffff" },
+    yellow: { base: "#f0b548", ink: INK_DARK },
+    red: { base: "#d7362b", ink: "#ffffff" },
+    green: { base: "#7cc35b", ink: INK_DARK },
+    syntax: { base: "#1e1c1b", ink: "#fabf46" },
   };
+  // Colors offered as swatches in the editor ("syntax" only comes with its own spare cap).
+  const SWATCHES = ["orange", "dark", "light", "black", "yellow", "red", "green"];
+  // The spare keycaps that come in the box, as one-click picks.
+  const SPARE_CAPS = [
+    { name: "Syntax.", legend: "Syntax.", color: "syntax" },
+    { name: "R", legend: "R", color: "red" },
+    { name: "Escape", legend: "⎋", color: "green" },
+    { name: "H", legend: "H", color: "yellow" },
+    { name: "N", legend: "N", color: "black" },
+    { name: "M", legend: "M", color: "yellow" },
+  ];
   const HEX = /^#[0-9a-f]{6}$/i;
 
   const isColor = (c) => typeof c === "string" && (Object.hasOwn(PRESETS, c) || HEX.test(c));
@@ -60,5 +77,5 @@ const W909Keycaps = (() => {
     try { storage.setItem(STORAGE_KEY, JSON.stringify(caps)); } catch {}
   }
 
-  return { STORAGE_KEY, MAX_LEGEND, INK_DARK, INK_LIGHT, PRESETS, paint, clean, resolve, load, save };
+  return { STORAGE_KEY, MAX_LEGEND, INK_DARK, INK_LIGHT, PRESETS, SWATCHES, SPARE_CAPS, paint, clean, resolve, load, save };
 })();

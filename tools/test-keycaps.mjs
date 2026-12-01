@@ -20,7 +20,7 @@ test("clean keeps valid legends and colors for known keys", () => {
 });
 
 test("clean drops unknown keys, bad colors and junk", () => {
-  const got = C.clean({ 99: { legend: "X" }, 32: { color: "red" }, 1: { color: "#12345" }, 26: "nope", 40: { legend: 5 } }, INDEXES);
+  const got = C.clean({ 99: { legend: "X" }, 32: { color: "purple" }, 1: { color: "#12345" }, 26: "nope", 40: { legend: 5 } }, INDEXES);
   assert.deepEqual(plain(got), {});
   assert.deepEqual(plain(C.clean(null, INDEXES)), {});
   assert.deepEqual(plain(C.clean("x", INDEXES)), {});
@@ -68,4 +68,20 @@ test("load and save round-trip through storage and survive broken storage", () =
   const throwing = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
   assert.deepEqual(plain(C.load(throwing, INDEXES)), {});
   assert.doesNotThrow(() => C.save(throwing, { 40: { legend: "A" } }));
+});
+
+test("the spare caps from the box are presets too", () => {
+  assert.deepEqual(plain(C.paint("syntax")), { base: "#1e1c1b", ink: "#fabf46" }); // yellow print on black
+  for (const c of ["black", "yellow", "red", "green"]) assert.ok(Object.hasOwn(C.PRESETS, c), c);
+  assert.equal(C.paint("red").ink, "#ffffff");
+  assert.equal(C.paint("yellow").ink, C.INK_DARK);
+});
+
+test("every spare cap survives clean() unchanged", () => {
+  assert.ok(C.SPARE_CAPS.length >= 6);
+  for (const s of C.SPARE_CAPS) {
+    assert.ok(s.name, "has a name");
+    const cap = { legend: s.legend, color: s.color };
+    assert.deepEqual(plain(C.clean({ 40: cap }, INDEXES)[40]), cap, s.name);
+  }
 });

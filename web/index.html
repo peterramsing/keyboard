@@ -178,11 +178,10 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
         <div id="ed-cap" class="ed-cap" hidden>
           <h3>Keycap</h3>
           <label>Printed on the cap <input id="ed-cap-legend" maxlength="8" placeholder="(blank cap)" autocomplete="off"></label>
+          <div class="slot-label">Spare caps from the box</div>
+          <div class="spares" id="ed-cap-spares"></div>
           <div class="slot-label">Color</div>
           <div class="swatches" id="ed-cap-colors">
-            <button type="button" class="swatch" data-color="orange" title="Orange" aria-label="Orange"></button>
-            <button type="button" class="swatch" data-color="dark" title="Dark" aria-label="Dark"></button>
-            <button type="button" class="swatch" data-color="light" title="Light" aria-label="Light"></button>
             <label class="swatch any" title="Any color"><input type="color" id="ed-cap-custom" aria-label="Any color"></label>
           </div>
           <p class="muted small">For when you've swapped keycaps around. This only changes the picture: it's saved in this
