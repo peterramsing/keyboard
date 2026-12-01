@@ -183,15 +183,15 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>
 
         <div id="ed-cap" class="ed-cap" hidden>
           <h3>Keycap</h3>
-          <label>Printed on the cap <input id="ed-cap-legend" maxlength="8" placeholder="(blank cap)" autocomplete="off"></label>
-          <div class="slot-label">Spare caps from the box</div>
-          <div class="spares" id="ed-cap-spares"></div>
-          <div class="slot-label">Color</div>
-          <div class="swatches" id="ed-cap-colors">
+          <label>Printed legend <input id="ed-cap-legend" placeholder="(blank cap)" autocomplete="off"></label>
+          <div class="slot-label" id="ed-cap-spares-label">Spare caps from the box</div>
+          <div class="spares" id="ed-cap-spares" role="group" aria-labelledby="ed-cap-spares-label"></div>
+          <div class="slot-label" id="ed-cap-colors-label">Color</div>
+          <div class="swatches" id="ed-cap-colors" role="group" aria-labelledby="ed-cap-colors-label">
             <label class="swatch any" title="Any color"><input type="color" id="ed-cap-custom" aria-label="Any color"></label>
           </div>
-          <p class="muted small">For when you've swapped keycaps around. This only changes the picture: it's saved in this
-            browser and in backups, not on the keyboard. <button type="button" class="link" id="ed-cap-reset">Use the factory keycap</button></p>
+          <p class="muted small">Only changes how the key looks here. Saved in this browser and in backups, not on the keyboard.
+            <button type="button" class="link" id="ed-cap-reset">Reset to the factory keycap</button></p>
         </div>
       </aside>
     </div>

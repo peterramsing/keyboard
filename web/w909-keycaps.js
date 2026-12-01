@@ -1,13 +1,12 @@
-// Custom keycaps: what's printed on each cap and its color, for people who've swapped caps around.
-// Purely visual: the keyboard has no memory for this, so it lives in the browser (localStorage) and in backup files.
-// Only changed caps are stored, as { [matrix index]: { legend?, color? } }. A color is a preset name or "#rrggbb".
+// Keycap legends and colors for swapped caps. Display only: the keyboard can't store them, so they live in
+// localStorage and backup files. Only changed caps are stored, as { [matrix index]: { legend?, color? } };
+// a color is a preset name or "#rrggbb".
 const W909Keycaps = (() => {
   const STORAGE_KEY = "w909-keycaps";
   const MAX_LEGEND = 8;
   const INK_DARK = "#2b2b2b", INK_LIGHT = "#f3f3f3";
-  // The pad's real keycap colors (base) and their legend ink, shared with the 3D board. The first three are the
-  // caps it ships with; the rest are the spare caps in the box ("syntax" is the black cap with the yellow logo print,
-  // "shipit" the white cap with red print).
+  // Real keycap colors (base) and legend ink, also used by the 3D board. "syntax" is the black cap with the yellow
+  // logo print, "shipit" the white cap with red print.
   const PRESETS = {
     orange: { base: "#e07c12", ink: "#4f3c2c" },
     dark: { base: "#252629", ink: "#f3f3f3" },
@@ -20,9 +19,11 @@ const W909Keycaps = (() => {
     syntax: { base: "#1e1c1b", ink: "#fabf46" },
     shipit: { base: "#ecebe8", ink: "#e0452b" },
   };
-  // Colors offered as swatches in the editor ("syntax" and "shipit" only come with their own spare caps).
+  // The colors the pad ships with; style.css has gradients for these.
+  const SHIPPED = ["orange", "dark", "light"];
+  // Swatches in the editor. "syntax" and "shipit" only come with their own spare caps.
   const SWATCHES = ["orange", "dark", "light", "black", "white", "yellow", "red", "green"];
-  // The spare keycaps that come in the box, as one-click picks: the specials, then letters A to Z.
+  // Spare caps from the box: the specials, then letters A to Z.
   const SPARE_CAPS = [
     { name: "Syntax.", legend: "Syntax.", color: "syntax" },
     { name: "Ship it!", legend: "SHIP IT!", color: "shipit" },
@@ -66,23 +67,45 @@ const W909Keycaps = (() => {
       const e = raw[i];
       if (!e || typeof e !== "object") continue;
       const cap = {};
-      if (typeof e.legend === "string") cap.legend = [...e.legend.trim()].slice(0, MAX_LEGEND).join("");
+      if (typeof e.legend === "string") cap.legend = fitLegend(e.legend);
       if (isColor(e.color)) cap.color = HEX.test(e.color) ? e.color.toLowerCase() : e.color;
       if (Object.keys(cap).length) out[i] = cap;
     }
     return out;
   }
 
-  // The keycap to show: the factory { legend, color } with any override on top.
+  // Trimmed and cut to MAX_LEGEND characters (code points, so an emoji counts once).
+  const fitLegend = (s) => [...s.trim()].slice(0, MAX_LEGEND).join("");
+
+  // The factory { legend, color } with any override on top.
   const resolve = (factory, override) => ({ ...factory, ...(override || {}) });
 
+  // The override to store for a cap, without fields that match the factory cap once cleaned; undefined if none.
+  function override(factory, cap) {
+    const out = clean({ 0: cap }, [0])[0] || {};
+    for (const k of ["legend", "color"]) if (out[k] === factory[k]) delete out[k];
+    return Object.keys(out).length ? out : undefined;
+  }
+
+  // Which editor swatch is selected for a color: its name, "any" for a custom hex, or null for spare-cap-only colors.
+  const swatchFor = (color) => (SWATCHES.includes(color) ? color : HEX.test(color || "") ? "any" : null);
+
+  // "dark" when the legend is lighter than the cap, else "light".
+  function tone(color) {
+    const { base, ink } = paint(color);
+    return luminance(ink) > luminance(base) ? "dark" : "light";
+  }
+
   function load(storage, indexes) {
-    try { return clean(JSON.parse(storage.getItem(STORAGE_KEY) || "{}"), indexes); } catch { return {}; }
+    try { return clean(JSON.parse(storage?.getItem(STORAGE_KEY) || "{}"), indexes); } catch { return {}; }
   }
 
   function save(storage, caps) {
     try { storage.setItem(STORAGE_KEY, JSON.stringify(caps)); } catch {}
   }
 
-  return { STORAGE_KEY, MAX_LEGEND, INK_DARK, INK_LIGHT, PRESETS, SWATCHES, SPARE_CAPS, paint, clean, resolve, load, save };
+  return {
+    STORAGE_KEY, MAX_LEGEND, INK_DARK, INK_LIGHT, PRESETS, SHIPPED, SWATCHES, SPARE_CAPS,
+    paint, clean, fitLegend, resolve, override, swatchFor, tone, load, save,
+  };
 })();

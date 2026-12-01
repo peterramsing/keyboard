@@ -19,11 +19,12 @@ The protocol reference is `device-info/PROTOCOL.md`; read it before touching dev
   `buildBoard()` made it and free all WebGL resources. To screenshot fixed angles, set `data-view="yaw,pitch,zoom"`
   on `.board3d` (e.g. `-1.45,0.12,1.5` is the left side, `3.14,0.15,1.4` the back) and compare against photos of the pad.
   The Syntax wordmark on the front is `web/syntax-wordmark.svg` (from syntaxfm.github.io/brand).
-- Custom keycaps (`w909-keycaps.js`): people swap caps around, so each cap's legend and color can be changed in the key
-  editor. It's picture only: the keyboard has nowhere to store it, so it lives in `localStorage["w909-keycaps"]` and in
-  the backup file's optional `keycaps` field, as overrides only (`{ [index]: { legend?, color? } }`, color = preset name
-  or `#rrggbb`). The 2D cap buttons carry the result (`data-cap`, `<small>` legend); the 3D board reads them and
-  `W909Board3D.refresh()` repaints in place.
+- Custom keycaps (`w909-keycaps.js`): the key editor can change each cap's legend and color, for swapped caps. The
+  keyboard can't store this, so overrides (`{ [index]: { legend?, color? } }`, color = preset name or `#rrggbb`) live in
+  `localStorage["w909-keycaps"]` and the backup file's optional `keycaps` field. Keep the decisions (what to store, which
+  swatch is selected, cap tone) in `W909Keycaps` so `tools/test-keycaps.mjs` covers them. The 2D cap buttons carry the
+  result (`data-cap`, `data-tone`, `<small>` legend); the 3D board reads them and `W909Board3D.refresh()` repaints
+  changed caps.
 - `tools/`: Swift probes (`w909.swift`, `w909-bridge.swift`) and `test-protocol.mjs`, which runs the real web protocol code under Node against the keyboard.
 - `device-info/`: the single home for what we know about the device (sources with links, findings, protocol, raw dumps).
   Record new findings there.

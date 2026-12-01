@@ -77,16 +77,17 @@ test("the spare caps from the box are presets too", () => {
   assert.equal(C.paint("yellow").ink, C.INK_DARK);
 });
 
-test("every spare cap survives clean() unchanged", () => {
-  assert.ok(C.SPARE_CAPS.length >= 6);
+test("every spare cap survives clean() unchanged and fits the legend limit", () => {
+  assert.equal(C.SPARE_CAPS.length, 10);
   for (const s of C.SPARE_CAPS) {
+    assert.ok([...s.legend].length <= C.MAX_LEGEND, `${s.name} legend fits`);
     assert.ok(s.name, "has a name");
     const cap = { legend: s.legend, color: s.color };
     assert.deepEqual(plain(C.clean({ 40: cap }, INDEXES)[40]), cap, s.name);
   }
 });
 
-test("the Ship it! spare cap is white with red print and fits the legend limit", () => {
+test("the Ship it! spare cap is white with red print", () => {
   assert.deepEqual(plain(C.paint("shipit")), { base: "#ecebe8", ink: "#e0452b" });
   const s = C.SPARE_CAPS.find((x) => x.name === "Ship it!");
   assert.ok(s, "listed");
@@ -109,4 +110,65 @@ test("spare caps list the specials first, then letters A to Z", () => {
   const letters = names.slice(3);
   assert.deepEqual(letters, [...letters].sort());
   assert.ok(letters.every((n) => /^[A-Z]$/.test(n)));
+});
+
+test("clean ignores prototype names, extra fields and malformed hex", () => {
+  assert.deepEqual(plain(C.clean({ 40: { color: "toString" }, 32: { color: "constructor" } }, INDEXES)), {});
+  assert.deepEqual(plain(C.clean({ 40: { legend: "A", color: "bad", extra: 1 } }, INDEXES)), { 40: { legend: "A" } });
+  assert.deepEqual(plain(C.clean({ 40: {} }, INDEXES)), {});
+  for (const color of ["#fff", "#ffffff00", "ffffff", "#gggggg"]) assert.deepEqual(plain(C.clean({ 40: { color } }, INDEXES)), {}, color);
+  assert.deepEqual(plain(C.paint("constructor")), plain(C.paint("dark")));
+});
+
+test("paint handles uppercase hex and empty values, and never hands out a shared preset object", () => {
+  assert.equal(C.paint("#7C3AED").base, "#7c3aed");
+  for (const v of [null, undefined, ""]) assert.deepEqual(plain(C.paint(v)), plain(C.paint("dark")));
+  C.paint("orange").base = "#000000";
+  assert.equal(C.paint("orange").base, "#e07c12");
+});
+
+test("load copes with null or empty storage and strips bad stored entries", () => {
+  assert.deepEqual(plain(C.load(null, INDEXES)), {});
+  const mem = new Map([[C.STORAGE_KEY, JSON.stringify({ 40: { legend: "A" }, 99: { legend: "X" }, 32: { color: "nope" } })]]);
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  assert.deepEqual(plain(C.load(storage, INDEXES)), { 40: { legend: "A" } });
+  assert.deepEqual(plain(C.load({ getItem: () => null }, INDEXES)), {});
+});
+
+test("every swatch is a preset and every preset is valid #rrggbb", () => {
+  for (const s of C.SWATCHES) assert.ok(Object.hasOwn(C.PRESETS, s), s);
+  for (const [name, { base, ink }] of Object.entries(C.PRESETS)) {
+    assert.match(base, /^#[0-9a-f]{6}$/, `${name} base`);
+    assert.match(ink, /^#[0-9a-f]{6}$/, `${name} ink`);
+  }
+  for (const s of C.SHIPPED) assert.ok(C.SWATCHES.includes(s), s);
+});
+
+test("fitLegend trims and caps by characters, not UTF-16 units", () => {
+  assert.equal(C.fitLegend("  Esc "), "Esc");
+  assert.equal(C.fitLegend("🎹🎹🎹🎹🎹🎹🎹🎹🎹"), "🎹🎹🎹🎹🎹🎹🎹🎹");
+  assert.equal(C.fitLegend(""), "");
+});
+
+test("override keeps only what differs from the factory cap, after normalising", () => {
+  const factory = { legend: "1", color: "orange" };
+  assert.equal(C.override(factory, { legend: " 1 " }), undefined); // padded factory legend is no change
+  assert.equal(C.override(factory, { legend: "1", color: "orange" }), undefined);
+  assert.deepEqual(plain(C.override(factory, { legend: " Esc ", color: "orange" })), { legend: "Esc" });
+  assert.deepEqual(plain(C.override(factory, { color: "#7C3AED" })), { color: "#7c3aed" });
+  assert.deepEqual(plain(C.override(factory, { legend: "" })), { legend: "" }); // a blank cap is a real choice
+  assert.equal(C.override({ legend: "", color: "dark" }, { legend: "   " }), undefined);
+});
+
+test("swatchFor says which swatch is selected for a color", () => {
+  assert.equal(C.swatchFor("orange"), "orange");
+  assert.equal(C.swatchFor("white"), "white");
+  assert.equal(C.swatchFor("#7c3aed"), "any");
+  assert.equal(C.swatchFor("syntax"), null); // spare-cap-only colors light up no swatch
+  assert.equal(C.swatchFor("shipit"), null);
+});
+
+test("tone says whether a cap is dark (light legend) or light", () => {
+  for (const c of ["dark", "black", "syntax", "red", "#000000", "#1e3a8a"]) assert.equal(C.tone(c), "dark", c);
+  for (const c of ["orange", "white", "shipit", "yellow", "green", "#ffffff"]) assert.equal(C.tone(c), "light", c);
 });

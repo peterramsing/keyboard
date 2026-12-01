@@ -29,8 +29,8 @@ const W909Board3D = (() => {
   const JOY = { x: (TC.x + trayW(5.25) + RIGHT) / 2, z: Z_C + TRAY_D / 2, r: 11 };
   const slopeY = (z) => TC.top - ((z - Z_SLOPE) * (TC.top - Y_FRONT)) / (D / 2 - Z_SLOPE);
 
-  const COLORS = { orange: "#e07c12", dark: "#252629", light: "#8c8d90", case: "#222224", plate: "#0b0b0c", logo: "#e9a10f" };
-  const INK = { orange: "#4f3c2c", dark: "#f3f3f3", light: "#ffffff" };
+  // Keycap colors come from W909Keycaps (loaded before app.js); these are the rest of the pad.
+  const COLORS = { orange: W909Keycaps.PRESETS.orange.base, case: "#222224", plate: "#0b0b0c", logo: "#e9a10f" };
   const ACCENT = "#fabf46"; // Syntax yellow
 
   // ---------- geometry helpers ----------
@@ -195,10 +195,9 @@ const W909Board3D = (() => {
   }
 
   function capLook(el) {
-    const color = el.dataset.cap || ["orange", "dark", "light"].find((c) => el.classList.contains(c)) || "dark";
-    const paint = typeof W909Keycaps !== "undefined" ? W909Keycaps.paint(color)
-      : { base: COLORS[color] || COLORS.dark, ink: INK[color] || INK.dark };
-    return { legend: el.querySelector("small")?.textContent || "", paint };
+    const paint = W909Keycaps.paint(el.dataset.cap);
+    const legend = el.querySelector("small")?.textContent || "";
+    return { legend, paint, key: `${legend}|${paint.base}|${paint.ink}` };
   }
 
   const LEGEND_FONT = '"Avenir Next", "Avenir", "Helvetica Neue", Arial, sans-serif';
@@ -207,7 +206,7 @@ const W909Board3D = (() => {
     const [c, g] = canvas(Math.round(wMM * ppm), Math.round(dMM * ppm));
     g.fillStyle = base; g.fillRect(0, 0, c.width, c.height);
     if (text) {
-      const long = text.length > 2;
+      const long = [...text].length > 2;
       g.fillStyle = ink;
       if (text === "−") { // the minus key has a short, thick bar
         g.fillRect(c.width / 2 - 1.6 * ppm, c.height / 2 - 0.45 * ppm, 3.2 * ppm, 0.9 * ppm);
@@ -376,7 +375,7 @@ const W909Board3D = (() => {
       let u = 0;
       for (const el of slots.filter((s) => s.dataset.row === rowId && s.classList.contains("cap"))) {
         const w = Number(el.style.getPropertyValue("--w")) || 1;
-        const { legend, paint } = capLook(el);
+        const { legend, paint, key } = capLook(el);
         const wMM = w * U - 0.9, dMM = U - 0.9;
         const x = tray.x + PAD + (u + w / 2) * U, z = tray.z + PAD + U / 2;
         u += w;
@@ -391,7 +390,7 @@ const W909Board3D = (() => {
         group.position.set(x, tray.floor + STEM, z);
         scene.add(group);
         const led = addLed(x, z, wMM, tray.floor, (x + W / 2) / W);
-        parts.push({ el, led, group, mats: [top, side], cap: { topW, topD }, baseY: group.position.y, travel: 0, max: TRAVEL, anchor: new THREE.Vector3(x, tray.top + 0.5, z + U / 2 + 1), hit: mesh });
+        parts.push({ el, led, group, mats: [top, side], cap: { topW, topD, key }, baseY: group.position.y, travel: 0, max: TRAVEL, anchor: new THREE.Vector3(x, tray.top + 0.5, z + U / 2 + 1), hit: mesh });
       }
     }
 
@@ -491,7 +490,9 @@ const W909Board3D = (() => {
       for (const p of model.parts) {
         if (!p.cap) continue;
         const [top, side] = p.mats;
-        const { legend, paint } = capLook(p.el);
+        const { legend, paint, key } = capLook(p.el);
+        if (key === p.cap.key) continue; // unchanged
+        p.cap.key = key;
         top.map.dispose();
         top.map = legendTexture(legend, paint, p.cap.topW, p.cap.topD, renderer);
         top.needsUpdate = true;
@@ -688,7 +689,7 @@ const W909Board3D = (() => {
     repaint = null;
   }
 
-  // Redraws the keycaps (legend and color) from the 2D buttons, e.g. after someone swaps a cap in the editor.
+  // Repaints changed 3D keycaps from the 2D cap buttons.
   function refresh() {
     repaint?.();
   }
