@@ -13,6 +13,7 @@ const W909Keycaps = (() => {
     dark: { base: "#252629", ink: "#f3f3f3" },
     light: { base: "#8c8d90", ink: "#ffffff" },
     black: { base: "#1e1c1b", ink: "#ffffff" },
+    white: { base: "#ecebe8", ink: INK_DARK },
     yellow: { base: "#f0b548", ink: INK_DARK },
     red: { base: "#d7362b", ink: "#ffffff" },
     green: { base: "#7cc35b", ink: INK_DARK },
@@ -20,16 +21,19 @@ const W909Keycaps = (() => {
     shipit: { base: "#ecebe8", ink: "#e0452b" },
   };
   // Colors offered as swatches in the editor ("syntax" and "shipit" only come with their own spare caps).
-  const SWATCHES = ["orange", "dark", "light", "black", "yellow", "red", "green"];
-  // The spare keycaps that come in the box, as one-click picks.
+  const SWATCHES = ["orange", "dark", "light", "black", "white", "yellow", "red", "green"];
+  // The spare keycaps that come in the box, as one-click picks: the specials, then letters A to Z.
   const SPARE_CAPS = [
     { name: "Syntax.", legend: "Syntax.", color: "syntax" },
-    { name: "R", legend: "R", color: "red" },
-    { name: "Escape", legend: "⎋", color: "green" },
-    { name: "H", legend: "H", color: "yellow" },
-    { name: "N", legend: "N", color: "black" },
-    { name: "M", legend: "M", color: "yellow" },
     { name: "Ship it!", legend: "SHIP IT!", color: "shipit" },
+    { name: "Escape", legend: "⎋", color: "green" },
+    { name: "A", legend: "A", color: "yellow" },
+    { name: "E", legend: "E", color: "yellow" },
+    { name: "H", legend: "H", color: "yellow" },
+    { name: "M", legend: "M", color: "yellow" },
+    { name: "N", legend: "N", color: "black" },
+    { name: "R", legend: "R", color: "red" },
+    { name: "S", legend: "S", color: "white" },
   ];
   const HEX = /^#[0-9a-f]{6}$/i;
 

@@ -93,3 +93,20 @@ test("the Ship it! spare cap is white with red print and fits the legend limit",
   assert.equal(s.legend, "SHIP IT!");
   assert.equal(s.color, "shipit");
 });
+
+test("letter caps A, E and S are there, and white is a cap color", () => {
+  assert.deepEqual(plain(C.paint("white")), { base: "#ecebe8", ink: C.INK_DARK });
+  assert.ok(C.SWATCHES.includes("white"));
+  const pick = (n) => plain(C.SPARE_CAPS.find((x) => x.name === n));
+  assert.deepEqual(pick("A"), { name: "A", legend: "A", color: "yellow" });
+  assert.deepEqual(pick("E"), { name: "E", legend: "E", color: "yellow" });
+  assert.deepEqual(pick("S"), { name: "S", legend: "S", color: "white" });
+});
+
+test("spare caps list the specials first, then letters A to Z", () => {
+  const names = plain(C.SPARE_CAPS).map((s) => s.name);
+  assert.deepEqual(names.slice(0, 3), ["Syntax.", "Ship it!", "Escape"]);
+  const letters = names.slice(3);
+  assert.deepEqual(letters, [...letters].sort());
+  assert.ok(letters.every((n) => /^[A-Z]$/.test(n)));
+});
