@@ -194,19 +194,29 @@ const W909Board3D = (() => {
     return new THREE.CanvasTexture(c);
   }
 
+  function capLook(el) {
+    const color = el.dataset.cap || ["orange", "dark", "light"].find((c) => el.classList.contains(c)) || "dark";
+    const paint = typeof W909Keycaps !== "undefined" ? W909Keycaps.paint(color)
+      : { base: COLORS[color] || COLORS.dark, ink: INK[color] || INK.dark };
+    return { legend: el.querySelector("small")?.textContent || "", paint };
+  }
+
   const LEGEND_FONT = '"Avenir Next", "Avenir", "Helvetica Neue", Arial, sans-serif';
-  function legendTexture(text, color, wMM, dMM, renderer) {
+  function legendTexture(text, { base, ink }, wMM, dMM, renderer) {
     const ppm = 40; // pixels per millimetre
     const [c, g] = canvas(Math.round(wMM * ppm), Math.round(dMM * ppm));
-    g.fillStyle = COLORS[color]; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = base; g.fillRect(0, 0, c.width, c.height);
     if (text) {
       const long = text.length > 2;
-      g.fillStyle = INK[color];
+      g.fillStyle = ink;
       if (text === "−") { // the minus key has a short, thick bar
         g.fillRect(c.width / 2 - 1.6 * ppm, c.height / 2 - 0.45 * ppm, 3.2 * ppm, 0.9 * ppm);
       } else {
-        g.font = `600 ${Math.round((long ? 2.9 : 7.6) * ppm)}px ${LEGEND_FONT}`;
+        let size = (long ? 2.9 : 7.6) * ppm;
+        g.font = `600 ${Math.round(size)}px ${LEGEND_FONT}`;
         if (long) g.letterSpacing = `${Math.round(0.35 * ppm)}px`;
+        const fit = (c.width * 0.86) / g.measureText(text).width; // custom legends can be up to 8 characters
+        if (fit < 1) { size *= fit; g.font = `600 ${Math.round(size)}px ${LEGEND_FONT}`; }
         g.textAlign = "center"; g.textBaseline = "middle";
         g.fillText(text === "•" ? "·" : text, c.width / 2 + (long ? 0.17 * ppm : 0), c.height / 2 + 0.35 * ppm);
       }
@@ -366,14 +376,13 @@ const W909Board3D = (() => {
       let u = 0;
       for (const el of slots.filter((s) => s.dataset.row === rowId && s.classList.contains("cap"))) {
         const w = Number(el.style.getPropertyValue("--w")) || 1;
-        const color = ["orange", "dark", "light"].find((c) => el.classList.contains(c)) || "dark";
-        const legend = el.querySelector("small")?.textContent || "";
+        const { legend, paint } = capLook(el);
         const wMM = w * U - 0.9, dMM = U - 0.9;
         const x = tray.x + PAD + (u + w / 2) * U, z = tray.z + PAD + U / 2;
         u += w;
         const { geo, topW, topD } = cap(wMM, dMM);
-        const top = new THREE.MeshStandardMaterial({ map: legendTexture(legend, color, topW, topD, renderer), roughness: 0.58, bumpMap: capGrain, bumpScale: 0.03, emissive: ACCENT, emissiveIntensity: 0 });
-        const side = new THREE.MeshStandardMaterial({ color: COLORS[color], roughness: 0.6, bumpMap: capGrain, bumpScale: 0.03, emissive: ACCENT, emissiveIntensity: 0 });
+        const top = new THREE.MeshStandardMaterial({ map: legendTexture(legend, paint, topW, topD, renderer), roughness: 0.58, bumpMap: capGrain, bumpScale: 0.03, emissive: ACCENT, emissiveIntensity: 0 });
+        const side = new THREE.MeshStandardMaterial({ color: paint.base, roughness: 0.6, bumpMap: capGrain, bumpScale: 0.03, emissive: ACCENT, emissiveIntensity: 0 });
         const group = new THREE.Group();
         const mesh = new THREE.Mesh(geo, [top, side]);
         mesh.castShadow = mesh.receiveShadow = true;
@@ -382,7 +391,7 @@ const W909Board3D = (() => {
         group.position.set(x, tray.floor + STEM, z);
         scene.add(group);
         const led = addLed(x, z, wMM, tray.floor, (x + W / 2) / W);
-        parts.push({ el, led, group, mats: [top, side], baseY: group.position.y, travel: 0, max: TRAVEL, anchor: new THREE.Vector3(x, tray.top + 0.5, z + U / 2 + 1), hit: mesh });
+        parts.push({ el, led, group, mats: [top, side], cap: { topW, topD }, baseY: group.position.y, travel: 0, max: TRAVEL, anchor: new THREE.Vector3(x, tray.top + 0.5, z + U / 2 + 1), hit: mesh });
       }
     }
 
@@ -430,6 +439,7 @@ const W909Board3D = (() => {
   // wrap: element holding the 2D #board. glow(t, x) returns the LED color [r, g, b] (0..255) at time t (s) for a
   // key at x (0 = left edge, 1 = right edge), or null when the LEDs are off.
   let destroy = null;
+  let repaint = null;
 
   function mount(wrap, { glow } = {}) {
     if (destroy) return true;
@@ -477,6 +487,17 @@ const W909Board3D = (() => {
     scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x1a1410, 0.12));
 
     const model = build(scene, renderer, slots);
+    repaint = () => {
+      for (const p of model.parts) {
+        if (!p.cap) continue;
+        const [top, side] = p.mats;
+        const { legend, paint } = capLook(p.el);
+        top.map.dispose();
+        top.map = legendTexture(legend, paint, p.cap.topW, p.cap.topD, renderer);
+        top.needsUpdate = true;
+        side.color.set(paint.base);
+      }
+    };
     const trayLights = Object.values(TRAYS).map((t) => {
       const l = new THREE.PointLight(0xffffff, 0, 70, 2);
       l.position.set(t.x + trayW(t.u) / 2, t.floor + 3, t.z + TRAY_D / 2);
@@ -664,7 +685,13 @@ const W909Board3D = (() => {
   function unmount() {
     destroy?.();
     destroy = null;
+    repaint = null;
   }
 
-  return { mount, unmount };
+  // Redraws the keycaps (legend and color) from the 2D buttons, e.g. after someone swaps a cap in the editor.
+  function refresh() {
+    repaint?.();
+  }
+
+  return { mount, unmount, refresh };
 })();

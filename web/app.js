@@ -14,6 +14,11 @@
     "row-b": [[41, "7", "dark"], [33, "8", "dark"], [25, "9", "light"], [17, "0", "light"], [9, "•", "light"], [1, "ENTER", "orange", 2]],
     "row-c": [[10, "−", "orange", 1.5], [18, "+", "dark"], [26, "", "dark", 3]],
   };
+  // Factory keycap per matrix index ({ legend, color }); caps people have swapped in go on top (w909-keycaps.js).
+  const FACTORY_CAPS = Object.fromEntries(Object.values(LAYOUT).flat().map(([i, legend, color]) => [i, { legend, color }]));
+  const CAP_INDEXES = Object.keys(FACTORY_CAPS).map(Number);
+  const store = (() => { try { return localStorage; } catch { return null; } })();
+  let caps = W909Keycaps.load(store, CAP_INDEXES);
   const LIGHT_MODES = ["Constant", "Flowing water", "Mono water", "Breathing", "Cycle breathing",
     "Enraptured", "Neon", "Ambilight", "LED off"]; // device mode = position + 1
 
@@ -209,16 +214,64 @@
     for (const [rowId, keys] of Object.entries(LAYOUT)) {
       const row = $(`#${rowId}`);
       const before = row.querySelector(".joy-ring"); // joystick stays at the end of the bottom row
-      for (const [index, legend, color, w = 1] of keys) {
+      for (const [index, , , w = 1] of keys) {
         const b = document.createElement("button");
-        b.className = `slot cap ${color}`;
+        b.className = "slot cap";
         b.dataset.key = String(index);
-        b.dataset.name = legend ? `Key “${legend === "•" ? "." : legend}”` : "Space bar";
         b.style.setProperty("--w", w);
-        b.innerHTML = `<small>${legend}</small><span></span>`;
+        b.innerHTML = "<small></small><span></span>";
+        paintCap(b);
         row.insertBefore(b, before);
       }
     }
+  }
+
+  // ---------- keycaps (legend and color only; never written to the keyboard) ----------
+  function paintCap(el) {
+    const i = Number(el.dataset.key);
+    const { legend, color } = W909Keycaps.resolve(FACTORY_CAPS[i], caps[i]);
+    const preset = Object.hasOwn(W909Keycaps.PRESETS, color);
+    el.classList.remove("orange", "dark", "light", "custom");
+    el.classList.add(preset ? color : "custom");
+    const { base, ink } = W909Keycaps.paint(color);
+    for (const [k, v] of [["--cap", base], ["--cap-ink", ink]]) preset ? el.style.removeProperty(k) : el.style.setProperty(k, v);
+    el.dataset.cap = color; // read by the 3D board
+    el.querySelector("small").textContent = legend;
+    el.dataset.name = legend ? `Key “${legend === "•" ? "." : legend}”` : i === 26 ? "Space bar" : "Blank key";
+  }
+
+  let capTimer = 0;
+  function repaintCaps() {
+    $$(".slot.cap[data-key]").forEach(paintCap);
+    if (selected?.kind === "key" && selected.index in FACTORY_CAPS) {
+      $("#ed-title").textContent = $(`.slot[data-key="${selected.index}"]`).dataset.name;
+      syncCapControls(selected.index);
+    }
+    clearTimeout(capTimer); // typing a legend shouldn't redraw every 3D texture on each keystroke
+    capTimer = setTimeout(() => typeof W909Board3D !== "undefined" && W909Board3D.refresh?.(), 120);
+  }
+
+  function setCap(i, patch) {
+    const next = { ...caps[i], ...patch };
+    for (const k of ["legend", "color"]) if (next[k] === FACTORY_CAPS[i][k]) delete next[k];
+    caps = W909Keycaps.clean({ ...caps, [i]: next }, CAP_INDEXES);
+    W909Keycaps.save(store, caps);
+    repaintCaps();
+  }
+
+  function syncCapControls(i) {
+    const { color } = W909Keycaps.resolve(FACTORY_CAPS[i], caps[i]);
+    const preset = Object.hasOwn(W909Keycaps.PRESETS, color);
+    $$("#ed-cap-colors .swatch").forEach((s) => s.classList.toggle("on", s.dataset.color ? s.dataset.color === color : !preset));
+    $("#ed-cap-custom").value = W909Keycaps.paint(color).base;
+    $("#ed-cap-reset").hidden = !caps[i];
+  }
+
+  function showCapEditor(i) {
+    $("#ed-cap").hidden = !(i in FACTORY_CAPS);
+    if (!(i in FACTORY_CAPS)) return;
+    $("#ed-cap-legend").value = W909Keycaps.resolve(FACTORY_CAPS[i], caps[i]).legend;
+    syncCapControls(i);
   }
 
   function label(v) {
@@ -322,6 +375,7 @@
         setTab("shortcut");
       } else setTab("text");
     } else setTab(d.kind === "none" ? "none" : "key");
+    showCapEditor(sel.kind === "key" ? sel.index : -1);
   }
 
   function closeEditor() {
@@ -621,6 +675,7 @@
         lighting: { header: toHex(state.light.header), modes: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((m) => [m, toHex(state.light.modes[m])])) },
         macros,
         sleepSeconds: state.power.sleepSeconds,
+        keycaps: caps, // optional: swapped keycaps (picture only), not stored on the keyboard
       };
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -665,6 +720,7 @@
       lightModes: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((m) => [m, fromHex(d.lighting?.modes?.[m], 25)])),
       macros,
       sleepSeconds: Math.min(7200, Math.max(60, Number(d.sleepSeconds) || 60)),
+      keycaps: d.keycaps === undefined ? null : W909Keycaps.clean(d.keycaps, CAP_INDEXES),
     };
   }
 
@@ -674,7 +730,11 @@
     try { p = parseBackup(await file.text()); } catch (e) { return toast(e.message, true); }
     const from = `profile ${p.meta.profile ?? "?"}, saved ${String(p.meta.savedAt || "").slice(0, 10)}`;
     if (!confirm(`Replace everything in Profile ${state.profile + 1} with this backup (${from})?`)) return;
-    await busy(async () => { await writeProfile(p); toast(`Backup restored to Profile ${state.profile + 1}`); });
+    await busy(async () => {
+      await writeProfile(p);
+      if (p.keycaps) { caps = p.keycaps; W909Keycaps.save(store, caps); repaintCaps(); }
+      toast(`Backup restored to Profile ${state.profile + 1}`);
+    });
   }
 
   async function factoryReset() {
@@ -738,6 +798,19 @@
     };
     combo.wantsCombo = true;
     $("#ed-sc-capture").addEventListener("click", (e) => capture(e.currentTarget, combo));
+    $("#ed-cap-legend").addEventListener("input", (e) => selected && setCap(selected.index, { legend: e.target.value }));
+    $("#ed-cap-colors").addEventListener("click", (e) => {
+      const c = e.target.closest("button.swatch")?.dataset.color;
+      if (c && selected) setCap(selected.index, { color: c });
+    });
+    $("#ed-cap-custom").addEventListener("input", (e) => selected && setCap(selected.index, { color: e.target.value }));
+    $("#ed-cap-reset").addEventListener("click", () => {
+      if (!selected) return;
+      caps = W909Keycaps.clean({ ...caps, [selected.index]: undefined }, CAP_INDEXES);
+      W909Keycaps.save(store, caps);
+      repaintCaps();
+      showCapEditor(selected.index);
+    });
     $("#lt-mode").addEventListener("change", (e) => renderLightSettings(Number(e.target.value)));
     $("#lt-bright").addEventListener("input", (e) => ($("#lt-bright-v").textContent = e.target.value));
     $("#lt-speed").addEventListener("input", (e) => ($("#lt-speed-v").textContent = e.target.value));
