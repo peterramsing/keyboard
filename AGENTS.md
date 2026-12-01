@@ -35,8 +35,8 @@ The protocol reference is `device-info/PROTOCOL.md`; read it before touching dev
 - Light shows stream Constant-mode writes (record + header, ~10 a second). The keyboard keeps every write, so shows are
   time-limited and restore the saved record and header when they stop. Don't make them run indefinitely.
 - The 2.4G receiver returns reads but ignores writes. The UI is read-only on PID `0x4101`.
-- Physical layout ↔ matrix index mapping is in `LAYOUT` (`web/app.js`) and in PROTOCOL.md. Index 34 has no physical key
-  and isn't shown in the UI.
+- Physical layout ↔ matrix index mapping is in `LAYOUT` (`web/app.js`) and in PROTOCOL.md. The knob press is index 34
+  (factory: profile cycle); index 2 (factory: LED mode cycle) is the RGB button on the underside.
   Knob table 1 (`cmd 05 arg 1`) has an unknown trigger and is deliberately not shown.
 
 ## Working with the hardware

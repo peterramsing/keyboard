@@ -68,7 +68,9 @@ The vendor software is copyrighted and is **not** included in this repository.
 - Lighting colors are **R, G, B**: `ff 00 00` / `00 ff 00` / `00 00 ff` showed red / green / blue with one color enabled.
 - **Constant** mode shows the color selected in the record's enable mask, not necessarily color 1.
 - The LEDs only refresh when the lighting **header** is written, so write the mode record first.
-- Knob press = matrix index 2 (factory: LED mode cycle); joystick press = index 42 (factory: Enter).
+- Knob press = matrix index 34 (factory: profile cycle); the RGB button on the underside = index 2 (factory: LED mode
+  cycle); joystick press = index 42 (factory: Enter). Confirmed with the matrix stream (input report 5) on firmware
+  2.3.0400, board K2005-B01-260915, and independently in issue #5.
 - Effect names from the app match what the pad does.
 - Input report 5 streams the switch matrix: byte row+1, bit col is set while index row*8 + col is held (keys 1 and 6
   read as 40 and 0).
@@ -85,7 +87,6 @@ The vendor software is copyrighted and is **not** included in this repository.
 - **Knob table 1** (factory: LED brightness −/+): exists in memory, but it's not triggered by turning while pressed. Trigger unknown.
   Likely the Fn layer: key bank 1 looks like an Fn layer too, and no key is Fn (`0c 01`) at the factory. Untested: set a key
   to Fn, hold it and turn the knob; the LED brightness should change.
-- **Matrix index 34** (factory: profile cycle) has no physical key. A hidden key combination might trigger it.
 - **Macro repeat modes.** The app offers "until released", "until pressed again" and "N times". Only the count (header word) is mapped.
 - **Macro delay units** are assumed to be milliseconds.
 - **Bank 1 of the key table** (indexes 160+) holds a generic full-keyboard Fn layer that this pad doesn't seem to use.
