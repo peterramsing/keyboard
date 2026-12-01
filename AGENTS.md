@@ -19,7 +19,8 @@ The protocol reference is `device-info/PROTOCOL.md`; read it before touching dev
   `buildBoard()` made it and free all WebGL resources. To screenshot fixed angles, set `data-view="yaw,pitch,zoom"`
   on `.board3d` (e.g. `-1.45,0.12,1.5` is the left side, `3.14,0.15,1.4` the back) and compare against photos of the pad.
   The Syntax wordmark on the front is `web/syntax-wordmark.svg` (from syntaxfm.github.io/brand).
-- `tools/`: Swift probes (`w909.swift`, `w909-bridge.swift`) and `test-protocol.mjs`, which runs the real web protocol code under Node against the keyboard.
+- `tools/`: Swift probes (`w909.swift`, `w909-bridge.swift`), `test-protocol.mjs`, which runs the real web protocol code under Node against the keyboard, and
+  `test-layout.mjs` (`node --test`, no keyboard), which checks every physical control has a UI slot at the right index.
 - `device-info/`: the single home for what we know about the device (sources with links, findings, protocol, raw dumps).
   Record new findings there.
 - `reverse-engineering/`, `vendor-downloads/` and `xfp-win/` are local-only (vendor software and its disassembly). They're
@@ -36,7 +37,7 @@ The protocol reference is `device-info/PROTOCOL.md`; read it before touching dev
   time-limited and restore the saved record and header when they stop. Don't make them run indefinitely.
 - The 2.4G receiver returns reads but ignores writes. The UI is read-only on PID `0x4101`.
 - Physical layout ↔ matrix index mapping is in `LAYOUT` (`web/app.js`) and in PROTOCOL.md. The knob press is index 34
-  (factory: profile cycle); index 2 (factory: LED mode cycle) is the RGB button on the underside.
+  (factory: profile cycle); index 2 (factory: LED mode cycle) is the RGB switch on the underside.
   Knob table 1 (`cmd 05 arg 1`) has an unknown trigger and is deliberately not shown.
 
 ## Working with the hardware
@@ -50,7 +51,8 @@ The protocol reference is `device-info/PROTOCOL.md`; read it before touching dev
   by default; `W909_PID=4101` uses the receiver. The bridge for the Node tests builds the same way from `w909-bridge.swift`.
 
 ## Verifying changes
-- `node --check web/*.js` for syntax.
+- `node --check web/*.js` for syntax, and `node --test tools/test-layout.mjs` (offline). Not `node --test tools/`: that
+  would also run `test-protocol.mjs`, which needs the keyboard.
 - UI: serve `web/` (`python3 -m http.server 8909`) and screenshot `?demo` (or `?demo=receiver`) with headless Chrome.
   Use a throwaway `--user-data-dir` (e.g. `.chrome-test/`) and delete it afterwards. Check stderr for `CONSOLE`/`Uncaught`.
 - Protocol: `node tools/test-protocol.mjs` (read-only) or `--write-test` (needs `tools/w909-bridge` built and the keyboard on the cable).

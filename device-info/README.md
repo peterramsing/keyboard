@@ -55,7 +55,8 @@ The vendor software is copyrighted and is **not** included in this repository.
 6. **Key encoding.** The app's key encoder maps its internal key numbers to 4-byte actions. Names for those numbers come
    from the app's default profile file, giving the full action table in `web/w909-keys.js`.
 7. **Layout.** The app's default key matrix for the W909 (6 rows × 3 columns plus a joystick) matches the printed
-   keycaps (1–6 = Keypad 1–6, …). The photos and two button presses placed every physical control.
+   keycaps (1–6 = Keypad 1–6, …). The photos and two button presses placed every physical control (the knob press was
+   later corrected from 2 to 34 with the matrix stream).
 8. **Everything was then confirmed on the hardware** (below), which corrected a few guesses.
 
 ## Verified on the hardware
@@ -68,7 +69,7 @@ The vendor software is copyrighted and is **not** included in this repository.
 - Lighting colors are **R, G, B**: `ff 00 00` / `00 ff 00` / `00 00 ff` showed red / green / blue with one color enabled.
 - **Constant** mode shows the color selected in the record's enable mask, not necessarily color 1.
 - The LEDs only refresh when the lighting **header** is written, so write the mode record first.
-- Knob press = matrix index 34 (factory: profile cycle); the RGB button on the underside = index 2 (factory: LED mode
+- Knob press = matrix index 34 (factory: profile cycle); the RGB switch on the underside = index 2 (factory: LED mode
   cycle); joystick press = index 42 (factory: Enter). Confirmed with the matrix stream (input report 5) on firmware
   2.3.0400, board K2005-B01-260915, and independently in issue #5.
 - Effect names from the app match what the pad does.
