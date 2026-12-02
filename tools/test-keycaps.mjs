@@ -13,6 +13,10 @@ const C = ctx.W909Keycaps;
 const plain = (o) => JSON.parse(JSON.stringify(o)); // vm objects have another realm's prototypes
 
 const INDEXES = [40, 32, 1, 26];
+const memStorage = (entries) => {
+  const mem = new Map(entries);
+  return { mem, getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+};
 
 test("clean keeps valid legends and colors for known keys", () => {
   const got = C.clean({ 40: { legend: "A", color: "#7C3AED" }, 32: { color: "light" }, 1: { legend: "" } }, INDEXES);
@@ -57,12 +61,11 @@ test("paint falls back to dark for anything unknown", () => {
 });
 
 test("load and save round-trip through storage and survive broken storage", () => {
-  const mem = new Map();
-  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const storage = memStorage();
   C.save(storage, { 40: { legend: "A" } });
   assert.deepEqual(plain(C.load(storage, INDEXES)), { 40: { legend: "A" } });
 
-  mem.set(C.STORAGE_KEY, "{not json");
+  storage.mem.set(C.STORAGE_KEY, "{not json");
   assert.deepEqual(plain(C.load(storage, INDEXES)), {});
 
   const throwing = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
@@ -70,11 +73,18 @@ test("load and save round-trip through storage and survive broken storage", () =
   assert.doesNotThrow(() => C.save(throwing, { 40: { legend: "A" } }));
 });
 
-test("the spare caps from the box are presets too", () => {
+test("the spare caps from the box have their real colors", () => {
   assert.deepEqual(plain(C.paint("syntax")), { base: "#1e1c1b", ink: "#fabf46" }); // yellow print on black
-  for (const c of ["black", "yellow", "red", "green"]) assert.ok(Object.hasOwn(C.PRESETS, c), c);
+  assert.deepEqual(plain(C.paint("shipit")), { base: "#ecebe8", ink: "#e0452b" }); // red print on white
+  assert.deepEqual(plain(C.paint("white")), { base: "#ecebe8", ink: C.INK_DARK });
   assert.equal(C.paint("red").ink, "#ffffff");
   assert.equal(C.paint("yellow").ink, C.INK_DARK);
+  assert.ok(C.SWATCHES.includes("white"));
+  const pick = (n) => plain(C.SPARE_CAPS.find((x) => x.name === n));
+  assert.deepEqual(pick("Ship it!"), { name: "Ship it!", legend: "SHIP IT!", color: "shipit" });
+  assert.deepEqual(pick("A"), { name: "A", legend: "A", color: "yellow" });
+  assert.deepEqual(pick("E"), { name: "E", legend: "E", color: "yellow" });
+  assert.deepEqual(pick("S"), { name: "S", legend: "S", color: "white" });
 });
 
 test("every spare cap survives clean() unchanged and fits the legend limit", () => {
@@ -85,23 +95,6 @@ test("every spare cap survives clean() unchanged and fits the legend limit", () 
     const cap = { legend: s.legend, color: s.color };
     assert.deepEqual(plain(C.clean({ 40: cap }, INDEXES)[40]), cap, s.name);
   }
-});
-
-test("the Ship it! spare cap is white with red print", () => {
-  assert.deepEqual(plain(C.paint("shipit")), { base: "#ecebe8", ink: "#e0452b" });
-  const s = C.SPARE_CAPS.find((x) => x.name === "Ship it!");
-  assert.ok(s, "listed");
-  assert.equal(s.legend, "SHIP IT!");
-  assert.equal(s.color, "shipit");
-});
-
-test("letter caps A, E and S are there, and white is a cap color", () => {
-  assert.deepEqual(plain(C.paint("white")), { base: "#ecebe8", ink: C.INK_DARK });
-  assert.ok(C.SWATCHES.includes("white"));
-  const pick = (n) => plain(C.SPARE_CAPS.find((x) => x.name === n));
-  assert.deepEqual(pick("A"), { name: "A", legend: "A", color: "yellow" });
-  assert.deepEqual(pick("E"), { name: "E", legend: "E", color: "yellow" });
-  assert.deepEqual(pick("S"), { name: "S", legend: "S", color: "white" });
 });
 
 test("spare caps list the specials first, then letters A to Z", () => {
@@ -129,8 +122,7 @@ test("paint handles uppercase hex and empty values, and never hands out a shared
 
 test("load copes with null or empty storage and strips bad stored entries", () => {
   assert.deepEqual(plain(C.load(null, INDEXES)), {});
-  const mem = new Map([[C.STORAGE_KEY, JSON.stringify({ 40: { legend: "A" }, 99: { legend: "X" }, 32: { color: "nope" } })]]);
-  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const storage = memStorage([[C.STORAGE_KEY, JSON.stringify({ 40: { legend: "A" }, 99: { legend: "X" }, 32: { color: "nope" } })]]);
   assert.deepEqual(plain(C.load(storage, INDEXES)), { 40: { legend: "A" } });
   assert.deepEqual(plain(C.load({ getItem: () => null }, INDEXES)), {});
 });
