@@ -136,18 +136,31 @@
     return readOnly;
   }
   // Writes go to whichever profile is active on the pad, and the pad can switch by itself (the knob cycles profiles
-  // by default). Call before writing: if the pad has left the profile on screen, reload and write nothing.
+  // by default). Call before writing. If the pad is on another profile, offer to switch it back; otherwise reload
+  // the profile the pad is on and write nothing.
   async function padOnShownProfile() {
+    if (stopping) await stopping; // a light show may have the pad on its own profile for a moment
     const p = await dev.readProfile();
     if (p === state.profile) return true;
+    const shown = state.profile + 1;
+    if (confirm(`The pad is on Profile ${p + 1}, but this page shows Profile ${shown}.\n\nSwitch the pad back to Profile ${shown} and continue?`)) {
+      await dev.setProfile(state.profile);
+      return true;
+    }
     await stopShow();
     await loadAll();
-    toast(`The pad switched to Profile ${p + 1}, so nothing was saved. Check the change and apply again.`, true);
+    toast(`Nothing was changed. This page now shows Profile ${p + 1}, the profile the pad is on.`, true);
     return false;
+  }
+  // Call between and after writes: a switch part-way through means some writes went to the other profile.
+  async function stillOnShownProfile() {
+    const p = await dev.readProfile();
+    if (p !== state.profile) throw new Error(`The pad switched to Profile ${p + 1} while saving. Check both profiles.`);
   }
 
   async function disconnect(unplugged = false) {
-    if (dev && !unplugged) await stopShow();
+    clearTimeout(followTimer);
+    if (dev && !unplugged) await stopShow().catch((e) => console.error(e));
     show = null;
     renderShows();
     held = new Set();
@@ -191,7 +204,7 @@
   });
 
   // ---------- loading ----------
-  async function loadAll() {
+  async function loadAll(tries = 3) {
     const info = await dev.readInfo();
     const profile = await dev.readProfile();
     const keys = await dev.readKeys(KEY_COUNT);
@@ -201,11 +214,14 @@
     const knob = [await dev.readKnob(0), await dev.readKnob(1)];
     const light = await dev.readLighting();
     const power = await dev.readPowerTimers();
-    state = { info, profile, keys, knob, light, power, macros: new Map() };
+    const macros = new Map();
     for (let i = 0; i < KEY_COUNT; i++) {
-      const v = keyValue(i);
-      if (v[0] === K.TYPE.MACRO) state.macros.set(v[2], await dev.readMacro(v[2]));
+      const v = keys.slice(i * 4, i * 4 + 4);
+      if (v[0] === K.TYPE.MACRO && !macros.has(v[2])) macros.set(v[2], await dev.readMacro(v[2]));
     }
+    // A profile switch on the pad during the reads would mix two profiles; read again.
+    if (tries > 1 && (await dev.readProfile()) !== profile) return loadAll(tries - 1);
+    state = { info, profile, keys, knob, light, power, macros };
     $("#info").textContent = `Firmware ${info.firmware} · ${info.board}`;
     const fw = $("#fw-warning");
     fw.hidden = info.firmware === TESTED_FIRMWARE;
@@ -282,12 +298,13 @@
     if ($(`.slot[data-key="${fresh[0]}"]`)) openEditor({ kind: "key", index: fresh[0] });
   }
 
-  // A profile key on the pad (the knob, by default) switches the pad's profile, so the page follows it.
+  // Reload when a profile key (the knob, by default) is pressed on the pad.
   let followTimer = 0;
   function followPad() {
     if (show) show.stopping = true; // don't paint the show into the other profile
     clearTimeout(followTimer);
-    followTimer = setTimeout(() => busy(async () => {
+    const d = dev;
+    followTimer = setTimeout(() => dev === d && busy(async () => {
       await stopShow();
       const p = await dev.readProfile();
       if (p === state.profile) return;
@@ -387,18 +404,20 @@
       if (!(await padOnShownProfile())) return;
       if (sel.kind === "key") {
         await dev.writeKey(sel.index, value);
+        if (macro) await dev.writeMacro(macro.slot, macro.repeat, macro.bytes);
+        else if (old[0] === K.TYPE.MACRO && old[2] < MACRO_SLOTS) await dev.writeMacro(old[2], 0, new Uint8Array(0));
+        await stillOnShownProfile();
         if (macro) {
-          await dev.writeMacro(macro.slot, macro.repeat, macro.bytes);
           const back = await dev.readMacro(macro.slot);
           state.macros.set(macro.slot, back);
           if (back.events.length !== macro.bytes.length) throw new Error("The keyboard didn't store the macro");
         } else if (old[0] === K.TYPE.MACRO && old[2] < MACRO_SLOTS) {
-          await dev.writeMacro(old[2], 0, new Uint8Array(0));
           state.macros.delete(old[2]);
         }
         state.keys.set(await dev.readKey(sel.index), sel.index * 4);
       } else {
         await dev.writeKnob(sel.layer, sel.slot, value);
+        await stillOnShownProfile();
         state.knob[sel.layer] = await dev.readKnob(sel.layer);
       }
       renderAll();
@@ -504,6 +523,7 @@
       }
       // The LEDs only pick up changes when the header is written, so send it after the mode record.
       await dev.writeLightingHeader(header);
+      await stillOnShownProfile();
       state.light = await dev.readLighting();
       renderLighting();
       toast("Lighting saved");
@@ -577,48 +597,66 @@
     $("#show-stop").hidden = !show;
   }
 
+  let showStarting = false;
   async function startShow(index) {
-    if (guardWrite() || !state?.light) return;
-    const first = !show;
-    if (first && !(await busy(padOnShownProfile))) return;
-    show = { index, started: performance.now(), profile: state.profile,
-      saved: show?.saved || { header: Uint8Array.from(state.light.header), constant: Uint8Array.from(lightRecord(CONSTANT)) } };
+    if (guardWrite() || !state?.light || showStarting || stopping) return;
+    if (show) { // switching to another show keeps the same loop and saved lighting
+      Object.assign(show, { index, started: performance.now() });
+      return renderShows();
+    }
+    showStarting = true;
+    try { if (!(await busy(padOnShownProfile))) return; } finally { showStarting = false; }
+    const s = { index, started: performance.now(), profile: state.profile,
+      saved: { header: Uint8Array.from(state.light.header), constant: Uint8Array.from(lightRecord(CONSTANT)) } };
+    show = s;
     renderShows();
-    if (first) showFrame();
+    showFrame(s);
   }
 
-  async function showFrame() {
-    if (!show || show.stopping) return;
-    const t = (performance.now() - show.started) / 1000;
+  async function showFrame(s) {
+    if (show !== s || s.stopping) return;
+    const t = (performance.now() - s.started) / 1000;
     if (t > SHOW_SECONDS) return stopShow();
     const { header, constant } = show.saved;
     const rec = Uint8Array.from(constant);
     if (!rec[0]) rec[0] = 4; // brightness 0 would hide the show
     rec[3] = 0x01; // Constant shows the color selected in the mask
-    rec.set(W909Effects.color(W909Effects.LIST[show.index], t), 4);
+    rec.set(W909Effects.color(W909Effects.LIST[s.index], t), 4);
     try {
+      // Stop rather than paint into another profile if the pad switched without the page seeing a key press.
+      if ((await dev.readProfile()) !== s.profile) return stopShow();
+      if (show !== s || s.stopping) return;
       // Queue both writes at once so a Stop can't land between them.
       await Promise.all([dev.writeLightingMode(CONSTANT, rec), dev.writeLightingHeader([(header[0] & 0xc0) | CONSTANT, header[1], header[2]])]);
     } catch (e) {
       console.error(e);
-      show = null;
-      renderShows();
+      if (show === s) { show = null; renderShows(); }
       return;
     }
-    setTimeout(showFrame, 0); // each frame is two writes of ~50 ms, about 10 frames a second
+    setTimeout(() => showFrame(s), 0); // a read and two writes, about 8 frames a second
   }
 
-  async function stopShow() {
-    if (!show) return;
+  // Puts the lighting back in the profile the show started on, even if the pad has switched since. Callers that
+  // arrive while that is happening wait for it, so nothing writes while the pad is briefly on the show's profile.
+  let stopping = null;
+  function stopShow() {
+    if (stopping) return stopping;
+    if (!show) return Promise.resolve();
     const { saved, profile } = show;
     show = null;
     renderShows();
-    // Put the lighting back in the profile the show started on, even if the pad has switched since.
-    const now = await dev.readProfile();
-    if (now !== profile) await dev.setProfile(profile);
-    await dev.writeLightingMode(CONSTANT, saved.constant);
-    await dev.writeLightingHeader(saved.header);
-    if (now !== profile) await dev.setProfile(now);
+    const d = dev;
+    stopping = (async () => {
+      const now = await d.readProfile();
+      if (now !== profile) await d.setProfile(profile);
+      try {
+        await d.writeLightingMode(CONSTANT, saved.constant);
+        await d.writeLightingHeader(saved.header);
+      } finally {
+        if (now !== profile) await d.setProfile(now);
+      }
+    })().finally(() => (stopping = null));
+    return stopping;
   }
 
   function buildShows() {
@@ -672,10 +710,13 @@
       const m = p.macros[slot];
       await dev.writeMacro(slot, m ? m.repeat : 0, m ? m.events : new Uint8Array(0));
     }
+    await stillOnShownProfile();
     await dev.writeKeys(p.keys);
+    await stillOnShownProfile();
     for (const layer of [0, 1]) await dev.writeKnobTable(layer, p.knob[layer]);
     for (let m = 1; m <= 8; m++) await dev.writeLightingMode(m, p.lightModes[m]);
     await dev.writeLightingHeader(p.lightHeader);
+    await stillOnShownProfile();
     await dev.setSleepSeconds(p.sleepSeconds);
     await loadAll();
     return true;
