@@ -135,6 +135,16 @@
     if (readOnly) toast("Connected through the 2.4G receiver, so settings can't be changed. Use the USB cable.", true);
     return readOnly;
   }
+  // Writes go to whichever profile is active on the pad, and the pad can switch by itself (the knob cycles profiles
+  // by default). Call before writing: if the pad has left the profile on screen, reload and write nothing.
+  async function padOnShownProfile() {
+    const p = await dev.readProfile();
+    if (p === state.profile) return true;
+    await stopShow();
+    await loadAll();
+    toast(`The pad switched to Profile ${p + 1}, so nothing was saved. Check the change and apply again.`, true);
+    return false;
+  }
 
   async function disconnect(unplugged = false) {
     if (dev && !unplugged) await stopShow();
@@ -265,10 +275,25 @@
     const fresh = indexes.filter((i) => !held.has(i));
     held = new Set(indexes);
     $$(".slot[data-key]").forEach((el) => el.classList.toggle("pressed", held.has(Number(el.dataset.key))));
+    if (state && fresh.some((i) => K.profileAfter(keyValue(i), state.profile) !== null)) followPad();
     // Leave the editor alone while someone is typing into it or capturing a key (pad keys type too).
     const typing = document.activeElement?.matches("input, textarea") || $(".listening");
     if (fresh.length !== 1 || typing || !state || document.body.classList.contains("busy")) return;
     if ($(`.slot[data-key="${fresh[0]}"]`)) openEditor({ kind: "key", index: fresh[0] });
+  }
+
+  // A profile key on the pad (the knob, by default) switches the pad's profile, so the page follows it.
+  let followTimer = 0;
+  function followPad() {
+    if (show) show.stopping = true; // don't paint the show into the other profile
+    clearTimeout(followTimer);
+    followTimer = setTimeout(() => busy(async () => {
+      await stopShow();
+      const p = await dev.readProfile();
+      if (p === state.profile) return;
+      await loadAll();
+      toast(`Switched to Profile ${p + 1} on the pad`);
+    }), 250);
   }
 
   // ---------- key editor ----------
@@ -359,6 +384,7 @@
       value = [K.TYPE.MACRO, 0, slot, 0];
     }
     await busy(async () => {
+      if (!(await padOnShownProfile())) return;
       if (sel.kind === "key") {
         await dev.writeKey(sel.index, value);
         if (macro) {
@@ -456,6 +482,7 @@
     const h = state.light.header;
     const header = [(h[0] & 0xc0) | mode, h[1], h[2]];
     await busy(async () => {
+      if (!(await padOnShownProfile())) return;
       if (mode >= 1 && mode <= 8) {
         const rec = Uint8Array.from(lightRecord(mode)); // keep colors the form doesn't show
         rec[0] = Number($("#lt-bright").value);
@@ -543,23 +570,25 @@
   // The page animates the pad by rewriting Constant mode's color, then the header (the LEDs only refresh on a
   // header write). Every write is saved by the keyboard, so shows stop on their own and then put the lighting back.
   const SHOW_SECONDS = 30;
-  let show = null; // { index, started, saved: { header, constant } }
+  let show = null; // { index, started, profile, saved: { header, constant }, stopping }
 
   function renderShows() {
     $$("#shows button[data-show]").forEach((b) => b.classList.toggle("on", show?.index === Number(b.dataset.show)));
     $("#show-stop").hidden = !show;
   }
 
-  function startShow(index) {
+  async function startShow(index) {
     if (guardWrite() || !state?.light) return;
     const first = !show;
-    show = { index, started: performance.now(), saved: show?.saved || { header: Uint8Array.from(state.light.header), constant: Uint8Array.from(lightRecord(CONSTANT)) } };
+    if (first && !(await busy(padOnShownProfile))) return;
+    show = { index, started: performance.now(), profile: state.profile,
+      saved: show?.saved || { header: Uint8Array.from(state.light.header), constant: Uint8Array.from(lightRecord(CONSTANT)) } };
     renderShows();
     if (first) showFrame();
   }
 
   async function showFrame() {
-    if (!show) return;
+    if (!show || show.stopping) return;
     const t = (performance.now() - show.started) / 1000;
     if (t > SHOW_SECONDS) return stopShow();
     const { header, constant } = show.saved;
@@ -581,11 +610,15 @@
 
   async function stopShow() {
     if (!show) return;
-    const { saved } = show;
+    const { saved, profile } = show;
     show = null;
     renderShows();
+    // Put the lighting back in the profile the show started on, even if the pad has switched since.
+    const now = await dev.readProfile();
+    if (now !== profile) await dev.setProfile(profile);
     await dev.writeLightingMode(CONSTANT, saved.constant);
     await dev.writeLightingHeader(saved.header);
+    if (now !== profile) await dev.setProfile(now);
   }
 
   function buildShows() {
@@ -634,6 +667,7 @@
   // Writes a complete profile: macros first (so macro keys point at real data), then keys, knob, lighting, sleep.
   async function writeProfile(p) {
     await stopShow();
+    if (!(await padOnShownProfile())) return false;
     for (let slot = 0; slot < MACRO_SLOTS; slot++) {
       const m = p.macros[slot];
       await dev.writeMacro(slot, m ? m.repeat : 0, m ? m.events : new Uint8Array(0));
@@ -644,6 +678,7 @@
     await dev.writeLightingHeader(p.lightHeader);
     await dev.setSleepSeconds(p.sleepSeconds);
     await loadAll();
+    return true;
   }
 
   function parseBackup(text) {
@@ -674,7 +709,7 @@
     try { p = parseBackup(await file.text()); } catch (e) { return toast(e.message, true); }
     const from = `profile ${p.meta.profile ?? "?"}, saved ${String(p.meta.savedAt || "").slice(0, 10)}`;
     if (!confirm(`Replace everything in Profile ${state.profile + 1} with this backup (${from})?`)) return;
-    await busy(async () => { await writeProfile(p); toast(`Backup restored to Profile ${state.profile + 1}`); });
+    await busy(async () => { if (await writeProfile(p)) toast(`Backup restored to Profile ${state.profile + 1}`); });
   }
 
   async function factoryReset() {
@@ -684,13 +719,13 @@
     const keys = new Uint8Array(KEY_COUNT * 4);
     for (const [i, v] of F.keys) keys.set(v, i * 4);
     await busy(async () => {
-      await writeProfile({
+      const done = await writeProfile({
         keys, knob: F.knob.map((k) => Uint8Array.from(k)), macros: {},
         lightHeader: F.lightHeader,
         lightModes: Object.fromEntries(Object.entries(F.lightModes).map(([m, h]) => [m, fromHex(h, 25)])),
         sleepSeconds: F.sleepSeconds,
       });
-      toast(`Profile ${state.profile + 1} reset to factory settings`);
+      if (done) toast(`Profile ${state.profile + 1} reset to factory settings`);
     });
   }
 
