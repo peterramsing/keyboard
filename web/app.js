@@ -597,15 +597,13 @@
     $("#show-stop").hidden = !show;
   }
 
-  let showStarting = false;
   async function startShow(index) {
-    if (guardWrite() || !state?.light || showStarting || stopping) return;
+    if (guardWrite() || !state?.light || document.body.classList.contains("busy") || stopping) return;
     if (show) { // switching to another show keeps the same loop and saved lighting
       Object.assign(show, { index, started: performance.now() });
       return renderShows();
     }
-    showStarting = true;
-    try { if (!(await busy(padOnShownProfile))) return; } finally { showStarting = false; }
+    if (!(await busy(padOnShownProfile))) return;
     const s = { index, started: performance.now(), profile: state.profile,
       saved: { header: Uint8Array.from(state.light.header), constant: Uint8Array.from(lightRecord(CONSTANT)) } };
     show = s;

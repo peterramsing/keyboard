@@ -17,31 +17,20 @@ const KNOB = 34; // factory: profile cycle
 const KEY_1 = 40; // factory: a plain key
 
 test("profileAfter says which profile a key action switches to", () => {
-  assert.equal(K.profileAfter([0x09, 0x03, 0x00, 0], 0), 1); // cycle
-  assert.equal(K.profileAfter([0x09, 0x03, 0x00, 0], 1), 0);
-  assert.equal(K.profileAfter([0x09, 0x01, 0x00, 0], 0), 1); // next
-  assert.equal(K.profileAfter([0x09, 0x02, 0x00, 0], 0), 1); // previous (two profiles, so it wraps)
-  assert.equal(K.profileAfter([0x09, 0x04, 0x00, 0], 1), 0); // Profile 1
-  assert.equal(K.profileAfter([0x09, 0x04, 0x01, 0], 0), 1); // Profile 2
+  for (const [v, current, want] of [
+    [[0x09, 0x03, 0, 0], 0, 1], [[0x09, 0x03, 0, 0], 1, 0], // cycle
+    [[0x09, 0x01, 0, 0], 0, 1], [[0x09, 0x01, 0, 0], 1, 0], // next
+    [[0x09, 0x02, 0, 0], 0, 1], [[0x09, 0x02, 0, 0], 1, 0], // previous (two profiles, so it wraps)
+    [[0x09, 0x04, 0, 0], 1, 0], [[0x09, 0x04, 0, 0], 0, 0], // Profile 1, also when already there
+    [[0x09, 0x04, 1, 0], 0, 1], // Profile 2
+    [Uint8Array.from([0x09, 0x03, 0, 0]), 0, 1], // the page passes a Uint8Array
+  ]) assert.equal(K.profileAfter(v, current), want, `${Array.from(v)} from ${current}`);
 });
 
-test("profileAfter works from either profile and takes the Uint8Array the page passes", () => {
-  assert.equal(K.profileAfter([0x09, 0x01, 0x00, 0], 1), 0);
-  assert.equal(K.profileAfter([0x09, 0x02, 0x00, 0], 1), 0);
-  assert.equal(K.profileAfter([0x09, 0x04, 0x00, 0], 0), 0); // already there
-  assert.equal(K.profileAfter(Uint8Array.from([0x09, 0x03, 0x00, 0]), 0), 1);
-});
-
-test("profileAfter is null for unknown profile subcodes", () => {
-  for (const v of [[0x09, 0x00, 0, 0], [0x09, 0x05, 0, 0], [0x09, 0x04, 0x02, 0]]) assert.equal(K.profileAfter(v, 0), null, String(v));
-  assert.equal(K.profileAfter(null, 0), null);
-});
-
-test("profileAfter is null for actions that don't touch the profile", () => {
-  assert.equal(K.profileAfter([0x02, 0x04, 0, 0], 0), null); // a key
-  assert.equal(K.profileAfter([0x07, 0x01, 0, 0], 0), null); // LED mode cycle
-  assert.equal(K.profileAfter([0, 0, 0, 0], 0), null);
-  assert.equal(K.profileAfter(undefined, 0), null);
+test("profileAfter is null for unknown profile subcodes and other actions", () => {
+  for (const v of [[0x09, 0, 0, 0], [0x09, 5, 0, 0], [0x09, 4, 2, 0], [0x02, 0x04, 0, 0], [0x07, 1, 0, 0], [0, 0, 0, 0], null, undefined]) {
+    assert.equal(K.profileAfter(v, 0), null, String(v));
+  }
 });
 
 async function demo(pid) {

@@ -87,38 +87,36 @@ try {
       }
       c.textContent = text;
     };
-    window.raw = async (bytes) => { const h = W909Mock.last; await h.sendFeatureReport(6, Uint8Array.from(bytes));
-      return new Uint8Array((await h.receiveFeatureReport(6)).buffer).slice(9); };
-    window.padProfile = async () => (await raw([0, 1, 0x82, 0, 2, 0, 0, 1]))[0];
+    // One packet to the emulated pad: 00 01 cmd seq arg addrLo addrHi len data… (see PROTOCOL.md). Returns len reply bytes.
+    window.pkt = async (cmd, arg, addr, len, ...data) => {
+      const h = W909Mock.last;
+      await h.sendFeatureReport(6, Uint8Array.from([0, 1, cmd, 0, arg, addr & 0xff, addr >> 8, len, ...data]));
+      return Array.from(new Uint8Array((await h.receiveFeatureReport(6)).buffer).slice(9, 9 + len));
+    };
+    window.padProfile = async () => (await pkt(0x82, 2, 0, 1))[0];
     window.onProfile = async (profile, fn) => {
       const was = await padProfile();
-      await raw([0, 1, 0x02, 0, 2, 0, 0, 1, profile]);
-      try { return await fn(); } finally { await raw([0, 1, 0x02, 0, 2, 0, 0, 1, was]); }
+      await pkt(0x02, 2, 0, 1, profile);
+      try { return await fn(); } finally { await pkt(0x02, 2, 0, 1, was); }
     };
-    window.keyIn = (profile, index) => onProfile(profile, async () =>
-      Array.from((await raw([0, 1, 0x84, 0, 0, (index * 4) & 0xff, (index * 4) >> 8, 4])).slice(0, 4)).join(","));
-    window.lightIn = (profile) => onProfile(profile, async () => JSON.stringify([
-      Array.from((await raw([0, 1, 0x89, 0, 0, 0, 0, 3])).slice(0, 3)),
-      Array.from((await raw([0, 1, 0x89, 0, 0, 25, 0, 25])).slice(0, 25))]));
-    window.macroIn = (profile, slot) => onProfile(profile, async () =>
-      Array.from((await raw([0, 1, 0x88, slot, 0, 0, 0, 8])).slice(0, 8)).join(","));
+    window.keyIn = (profile, index) => onProfile(profile, async () => (await pkt(0x84, 0, index * 4, 4)).join(","));
+    window.lightIn = (profile) => onProfile(profile, async () => JSON.stringify([await pkt(0x89, 0, 0, 3), await pkt(0x89, 0, 25, 25)]));
+    window.macroIn = (profile, slot) => onProfile(profile, async () => (await pkt(0x88, slot, 0, 8)).join(","));
     window.shownProfile = () => [...document.querySelectorAll("#profiles button")].findIndex((b) => b.classList.contains("on"));
     window.idle = () => typeof W909Mock !== "undefined" && !!W909Mock.last && shownProfile() >= 0 && !document.body.classList.contains("busy");
     window.toastText = () => (document.getElementById("toast").hidden ? "" : document.getElementById("toast").textContent);
-    window.edit = async (index, tab, fill) => {
+    // Opens a key in the editor, sets the Key tab's key (#ed-key) or the Type text tab's text (#ed-text), and clicks
+    // Apply. Returns the profile the page showed at that moment.
+    window.edit = (index, tab, value) => {
       document.querySelector('.slot[data-key="' + index + '"]').click();
       document.querySelector('#ed-tabs [data-tab="' + tab + '"]').click();
-      fill();
+      document.getElementById("ed-" + tab).value = String(value);
       const shown = shownProfile();
       document.getElementById("toast").hidden = true;
       document.getElementById("ed-apply").click();
       return shown;
     };
-    window.setKey = (index, hid) => edit(index, "key", () => {
-      const s = document.getElementById("ed-key"); s.value = String(hid); s.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    window.setText = (index, text) => edit(index, "text", () => { document.getElementById("ed-text").value = text; });
-    window.switchBehindPage = () => raw([0, 1, 0x02, 0, 2, 0, 0, 1, 1 - shownProfile()]);` });
+    window.switchBehindPage = () => pkt(0x02, 2, 0, 1, 1 - shownProfile());` });
 
   const open = async () => {
     await send("Page.navigate", { url: `${BASE_URL}/?demo` });
@@ -148,7 +146,7 @@ try {
 
   // 2. Change a key right after. It must land in the profile the page showed when Apply was clicked.
   await say("Change key 1 to Z and click Apply…", 2000);
-  const shown2 = await ev(`setKey(40, 0x1d)`);
+  const shown2 = await ev(`edit(40, "key", 0x1d)`);
   await afterApply();
   const where2 = [await ev(`keyIn(0, 40)`), await ev(`keyIn(1, 40)`)].map((v) => v === Z);
   check("an edit after a knob press lands in the profile shown", where2[shown2] && !where2[1 - shown2], { shown2, where2 });
@@ -164,7 +162,7 @@ try {
     await say(`The pad switched to ${P(padNow)} without the page seeing it. Change key 7 to ${answer ? "X" : "Y"} and click Apply…`, 3000);
     dialogAnswer = answer;
     lastDialog = null;
-    const shownAt = await ev(`setKey(41, ${answer ? 0x1b : 0x1c})`);
+    const shownAt = await ev(`edit(41, "key", ${answer ? 0x1b : 0x1c})`);
     await afterApply();
     const after = [await ev(`keyIn(0, 41)`), await ev(`keyIn(1, 41)`)];
     const changed = [0, 1].filter((p) => after[p] !== before[p]);
@@ -208,7 +206,7 @@ try {
   const otherMacro = await ev(`macroIn(${other5}, 0)`);
   await ev(`switchBehindPage()`);
   dialogAnswer = true;
-  await ev(`setText(33, "hi")`);
+  await ev(`edit(33, "text", "hi")`);
   await afterApply();
   const key33 = (await ev(`keyIn(${shown5}, 33)`)).split(",").map(Number);
   check("a macro after a missed switch goes to the shown profile and leaves the other profile's macros alone",
