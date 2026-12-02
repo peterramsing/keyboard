@@ -46,13 +46,35 @@ const W909Mock = (() => {
       if (cmd & 0x80) reply = out;
     }
 
-    return {
+    // The matrix stream (input report 5): byte row+1, bit col for matrix index row*8 + col.
+    const listeners = new Set();
+    const stream = (held) => {
+      const b = new Uint8Array(24);
+      for (const i of held) b[1 + (i >> 3)] |= 1 << (i & 7);
+      for (const cb of listeners) cb({ reportId: 5, data: new DataView(b.buffer) });
+    };
+
+    const hid = {
       vendorId: 0xb6a4, productId, opened: true,
       collections: [{ featureReports: [{ reportId: 6 }] }],
       async open() {}, async close() {},
       async sendFeatureReport(id, p) { handle(new Uint8Array(p)); },
       async receiveFeatureReport() { const b = new Uint8Array(41); b[0] = 6; b.set(reply, 1); return new DataView(b.buffer); },
+      addEventListener(type, cb) { if (type === "inputreport") listeners.add(cb); },
+      removeEventListener(type, cb) { listeners.delete(cb); },
+      // Presses and releases a key like a finger on the pad. Profile keys switch the profile, as the firmware does.
+      async press(index, holdMs = 120) {
+        stream([index]);
+        const prof = settings[2][0];
+        const next = W909Keys.profileAfter(keys[prof].subarray(index * 4, index * 4 + 4), prof);
+        if (next !== null) settings[2] = [next];
+        await new Promise((r) => setTimeout(r, holdMs));
+        stream([]);
+      },
     };
+    last = hid;
+    return hid;
   }
-  return { create };
+  let last = null;
+  return { create, get last() { return last; } };
 })();
