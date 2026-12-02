@@ -35,7 +35,7 @@ const layoutIndexes = Object.values(LAYOUT).flat().map(([i]) => i);
 const uiIndexes = [...htmlSlots.map((s) => s.index), ...layoutIndexes];
 
 const factory = new Map(ctx.W909Keys.FACTORY.keys);
-const factoryLabel = (i) => ctx.W909Keys.describe(Uint8Array.from([...factory.get(i), 0, 0, 0].slice(0, 4))).label;
+const factoryLabel = (i) => ctx.W909Keys.describe(factory.get(i)).label;
 const slotNamed = (name) => htmlSlots.find((s) => s.name === name);
 
 test("every factory-programmed matrix index has a slot in the UI", () => {
